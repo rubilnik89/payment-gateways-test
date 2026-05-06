@@ -41,4 +41,26 @@ final readonly class PaymentService
             return $payment->refresh();
         });
     }
+
+    public function handleCallback(string $providerName, array $payload): Payment
+    {
+        return DB::transaction(function () use ($providerName, $payload) {
+            $provider = $this->providers->get($providerName);
+
+            $callback = $provider->handleCallback($payload);
+
+            $payment = Payment::query()
+                ->where('provider', str_replace('-', '_', strtolower($providerName)))
+                ->where('order_id', $callback->orderId)
+                ->where('external_id', $callback->externalId)
+                ->firstOrFail();
+
+            $payment->update([
+                'status' => $callback->status,
+                'raw_response' => $callback->rawPayload,
+            ]);
+
+            return $payment->refresh();
+        });
+    }
 }
